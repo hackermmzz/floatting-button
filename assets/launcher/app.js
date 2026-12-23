@@ -24,8 +24,9 @@
   let suppressClick = false;
   let dragSession = null;
   let holdTimer = 0;
-  const HOLD_MS = 420;
-  const HOLD_SLOP = 18;
+  const HOLD_MS = 720;
+  const HOLD_SLOP = 28;
+  const DRAG_SLOP = 40;
   const USE_TOUCH = 'ontouchstart' in window;
 
   (function applyIconSize() {
@@ -295,7 +296,8 @@
       return;
     }
     if (event.cancelable) event.preventDefault();
-    if (distance > 6) dragSession.moved = true;
+    if (!dragSession.moved && distance < DRAG_SLOP) return;
+    dragSession.moved = true;
     placeFloating(point.x, point.y);
     relocatePlaceholder(point.x, point.y);
   }
