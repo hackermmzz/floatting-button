@@ -116,6 +116,11 @@ final class ModulePanel extends FrameLayout {
 
         launcherView = createWebView(context, false);
         launcherView.setWebViewClient(new LauncherClient());
+        // WebView's own long-click would steal the touch and open a context menu,
+        // so the launcher page never sees a drag gesture.
+        launcherView.setLongClickable(true);
+        launcherView.setHapticFeedbackEnabled(false);
+        launcherView.setOnLongClickListener(view -> true);
         appsBridge = new AppsBridge(launcherView, this, repository);
         launcherView.addJavascriptInterface(appsBridge, "__AppsNative");
         showLauncher();

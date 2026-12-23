@@ -209,6 +209,7 @@
     const tile = session.tile;
     const rect = tile.getBoundingClientRect();
     session.lifted = true;
+    session.liftedAt = Date.now();
     session.grabX = session.startX - rect.left;
     session.grabY = session.startY - rect.top;
     tile.classList.remove('long-pressing');
@@ -285,7 +286,7 @@
 
   function onDragMove(event) {
     if (!dragSession) return;
-    if (USE_TOUCH && event.type.startsWith('pointer')) return;
+    if (!dragSession.lifted && USE_TOUCH && event.type.startsWith('pointer')) return;
     if (!USE_TOUCH && event.type.startsWith('touch')) return;
     const point = eventPoint(event);
     const distance = Math.hypot(point.x - dragSession.startX, point.y - dragSession.startY);
@@ -301,34 +302,20 @@
 
   function onDragEnd(event) {
     if (!dragSession) return;
-    if (USE_TOUCH && event.type.startsWith('pointer')) return;
+    if (!dragSession.lifted && USE_TOUCH && event.type.startsWith('pointer')) return;
     if (!USE_TOUCH && event.type.startsWith('touch')) return;
+    if (dragSession.lifted && Date.now() - dragSession.liftedAt < 160) return;
     if (event && event.cancelable && dragSession.lifted) event.preventDefault();
     dropTile();
   }
 
   function onDragCancel(event) {
-    if (USE_TOUCH && event && event.type.startsWith('pointer')) return;
     if (!dragSession) return;
-    if (!dragSession.lifted) {
-      abortHold();
-      return;
-    }
-    const tile = dragSession.tile;
-    const placeholder = dragSession.placeholder;
-    document.body.classList.remove('reordering');
-    if (appArea) appArea.classList.remove('no-scroll');
-    if (placeholder && placeholder.parentNode) {
-      placeholder.parentNode.insertBefore(tile, placeholder);
-      placeholder.remove();
-    }
-    tile.classList.remove('dragging', 'long-pressing');
-    tile.style.left = '';
-    tile.style.top = '';
-    tile.style.width = '';
-    tile.style.height = '';
-    dragSession = null;
-    render(listedApps);
+    // After the icon is lifted, Android WebView often sends cancel for its
+    // own context-menu long-press. Keep the drag and wait for pointer/touch end.
+    if (dragSession.lifted) return;
+    if (USE_TOUCH && event && event.type.startsWith('pointer')) return;
+    abortHold();
   }
 
   function startHold(tile, app, event) {
@@ -343,6 +330,7 @@
       grabX: 0,
       grabY: 0,
       lifted: false,
+      liftedAt: 0,
       moved: false,
       placeholder: null
     };
@@ -357,6 +345,10 @@
   document.addEventListener('pointermove', onDragMove);
   document.addEventListener('pointerup', onDragEnd);
   document.addEventListener('pointercancel', onDragCancel);
+  document.addEventListener('contextmenu', event => {
+    event.preventDefault();
+    if (dragSession && !dragSession.lifted) liftTile();
+  });
 
   function attachTileGestures(tile, app) {
     if (USE_TOUCH) {
@@ -364,12 +356,6 @@
     } else {
       tile.addEventListener('pointerdown', event => startHold(tile, app, event));
     }
-    tile.addEventListener('contextmenu', event => {
-      event.preventDefault();
-      if (dragSession && dragSession.tile === tile && !dragSession.lifted) abortHold();
-      suppressClick = true;
-      openActions(app);
-    });
     tile.addEventListener('click', event => {
       if (suppressClick) {
         event.preventDefault();
