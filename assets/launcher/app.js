@@ -24,7 +24,7 @@
   let suppressClick = false;
   let dragSession = null;
   let holdTimer = 0;
-  const HOLD_MS = 720;
+  const HOLD_MS = 380;
   const HOLD_SLOP = 28;
   const DRAG_SLOP = 40;
   const USE_TOUCH = 'ontouchstart' in window;
