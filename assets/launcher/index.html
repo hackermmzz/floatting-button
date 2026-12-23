@@ -24,14 +24,14 @@
   </main>
 
   <template id="app-card-template">
-    <button class="app-tile" type="button" aria-haspopup="dialog">
+    <div class="app-tile" role="button" tabindex="0" aria-haspopup="dialog">
       <span class="app-icon-wrap">
         <img class="app-icon" alt="" hidden>
         <span class="icon-fallback" aria-hidden="true"></span>
         <i class="running-dot" title="运行中" hidden></i>
       </span>
       <strong class="app-name"><span class="app-name-inner"></span></strong>
-    </button>
+    </div>
   </template>
 
   <div id="action-backdrop" class="action-backdrop" hidden>
@@ -43,8 +43,6 @@
           <span id="action-state"></span>
         </div>
       </div>
-      <button id="action-move-up" class="sheet-button" type="button" data-short-label="上移">上移</button>
-      <button id="action-move-down" class="sheet-button" type="button" data-short-label="下移">下移</button>
       <button id="action-stop" class="sheet-button" type="button" data-short-label="停止">强制停止运行</button>
       <button id="action-uninstall" class="sheet-button danger" type="button" data-short-label="卸载">卸载应用</button>
       <button id="action-cancel" class="sheet-button cancel" type="button" data-short-label="取消">取消</button>

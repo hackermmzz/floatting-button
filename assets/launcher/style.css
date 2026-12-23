@@ -66,6 +66,12 @@ h1 { margin: 0; font-size: 30px; line-height: 1; letter-spacing: -.04em; }
   flex: 1 1 auto; min-height: 0; overflow-y: auto;
   overscroll-behavior: contain;
 }
+body.reordering,
+body.reordering .app-area,
+.app-area.no-scroll {
+  overflow: hidden !important;
+  touch-action: none;
+}
 .app-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--tile-min)), 1fr));
@@ -81,15 +87,32 @@ h1 { margin: 0; font-size: 30px; line-height: 1; letter-spacing: -.04em; }
   background: rgba(255,255,255,.025);
   touch-action: manipulation;
   position: relative;
+  cursor: pointer;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
 }
 .app-tile:active { transform: scale(.95); background: rgba(255,255,255,.035); }
 .app-tile.long-pressing .app-icon-wrap { transform: scale(.92); filter: brightness(.82); }
-.app-tile.lifting {
-  z-index: 3; transform: scale(1.06);
-  background: rgba(255,255,255,.08);
-  box-shadow: 0 12px 28px rgba(0,0,0,.45);
+.app-tile.dragging {
+  position: fixed;
+  z-index: 40;
+  margin: 0;
+  pointer-events: none;
+  transform: scale(1.08);
+  background: rgba(255,255,255,.1);
+  box-shadow: 0 16px 36px rgba(0,0,0,.5);
+  transition: none;
+  touch-action: none;
 }
-.app-tile.lifting:active { transform: scale(1.06); }
+.app-tile.dragging:active { transform: scale(1.08); }
+.app-placeholder {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--icon-size) + 36px);
+  border-radius: 16px;
+  border: 1px dashed rgba(255,255,255,.22);
+  background: rgba(255,255,255,.05);
+}
 .app-icon-wrap {
   position: relative; width: var(--icon-size); height: var(--icon-size); overflow: visible;
   border-radius: var(--icon-radius);

@@ -11,10 +11,9 @@
   const actionName = document.getElementById('action-name');
   const actionState = document.getElementById('action-state');
   const stopButton = document.getElementById('action-stop');
-  const moveUpButton = document.getElementById('action-move-up');
-  const moveDownButton = document.getElementById('action-move-down');
   const uninstallButton = document.getElementById('action-uninstall');
   const cancelButton = document.getElementById('action-cancel');
+  const appArea = document.querySelector('.app-area');
 
   let messageTimer = 0;
   let currentActionApp = null;
@@ -22,6 +21,12 @@
   let loadInFlight = null;
   let lastFocusRefresh = 0;
   let marqueeTimer = 0;
+  let suppressClick = false;
+  let dragSession = null;
+  let holdTimer = 0;
+  const HOLD_MS = 420;
+  const HOLD_SLOP = 18;
+  const USE_TOUCH = 'ontouchstart' in window;
 
   (function applyIconSize() {
     const raw = Number(new URLSearchParams(location.search).get('icon'));
@@ -86,16 +91,6 @@
     setActionLabel(uninstallButton, '卸载应用', '卸载');
   }
 
-  function appIndex(appId) {
-    return listedApps.findIndex(app => app.id === appId);
-  }
-
-  function refreshMoveButtons(app) {
-    const index = app ? appIndex(app.id) : -1;
-    moveUpButton.disabled = index <= 0;
-    moveDownButton.disabled = index < 0 || index >= listedApps.length - 1;
-  }
-
   function openActions(app) {
     currentActionApp = app;
     const running = Boolean(app.running);
@@ -104,7 +99,6 @@
       ? '正在运行 · 长按拖动可排序'
       : '当前未运行 · 长按拖动可排序';
     iconInto(actionIcon, app);
-    refreshMoveButtons(app);
     stopButton.disabled = !running;
     setActionLabel(stopButton, running ? '强制停止运行' : '应用未运行', running ? '停止' : '未运行');
     uninstallButton.disabled = false;
@@ -148,114 +142,231 @@
     }, 40);
   }
 
-  function currentGridIds() {
-    return Array.from(grid.querySelectorAll('.app-tile')).map(tile => tile.dataset.appId);
-  }
-
   async function persistOrder(ids) {
     const result = await window.apps.reorder(ids);
     render(result.apps);
     return result.apps;
   }
 
+  function eventPoint(event) {
+    if (event.touches && event.touches.length) {
+      return { x: event.touches[0].clientX, y: event.touches[0].clientY };
+    }
+    if (event.changedTouches && event.changedTouches.length) {
+      return { x: event.changedTouches[0].clientX, y: event.changedTouches[0].clientY };
+    }
+    return { x: event.clientX, y: event.clientY };
+  }
+
+  function clearHoldTimer() {
+    clearTimeout(holdTimer);
+    holdTimer = 0;
+  }
+
+  function abortHold() {
+    if (!dragSession || dragSession.lifted) return;
+    clearHoldTimer();
+    dragSession.tile.classList.remove('long-pressing');
+    dragSession = null;
+  }
+
+  function placeFloating(x, y) {
+    const session = dragSession;
+    if (!session) return;
+    session.tile.style.left = Math.round(x - session.grabX) + 'px';
+    session.tile.style.top = Math.round(y - session.grabY) + 'px';
+  }
+
+  function relocatePlaceholder(x, y) {
+    const session = dragSession;
+    if (!session) return;
+    const placeholder = session.placeholder;
+    const others = Array.from(grid.children).filter(el => el !== session.tile);
+    let nearest = placeholder;
+    let best = Infinity;
+    others.forEach(el => {
+      const rect = el.getBoundingClientRect();
+      const dx = x - (rect.left + rect.width / 2);
+      const dy = y - (rect.top + rect.height / 2);
+      const distance = dx * dx + dy * dy;
+      if (distance < best) {
+        best = distance;
+        nearest = el;
+      }
+    });
+    if (nearest === placeholder) return;
+    const children = Array.from(grid.children);
+    const from = children.indexOf(placeholder);
+    const to = children.indexOf(nearest);
+    if (from < 0 || to < 0 || from === to) return;
+    if (from < to) grid.insertBefore(placeholder, nearest.nextSibling);
+    else grid.insertBefore(placeholder, nearest);
+  }
+
+  function liftTile() {
+    const session = dragSession;
+    if (!session || session.lifted) return;
+    const tile = session.tile;
+    const rect = tile.getBoundingClientRect();
+    session.lifted = true;
+    session.grabX = session.startX - rect.left;
+    session.grabY = session.startY - rect.top;
+    tile.classList.remove('long-pressing');
+    const placeholder = document.createElement('div');
+    placeholder.className = 'app-placeholder';
+    placeholder.style.height = rect.height + 'px';
+    placeholder.style.width = rect.width + 'px';
+    tile.parentNode.insertBefore(placeholder, tile);
+    session.placeholder = placeholder;
+    document.body.appendChild(tile);
+    document.body.classList.add('reordering');
+    if (appArea) appArea.classList.add('no-scroll');
+    tile.classList.add('dragging');
+    tile.style.width = rect.width + 'px';
+    tile.style.height = rect.height + 'px';
+    placeFloating(session.startX, session.startY);
+    suppressClick = true;
+    if (navigator.vibrate) navigator.vibrate(18);
+  }
+
+  function idsFromSession(session) {
+    const ids = [];
+    Array.from(grid.children).forEach(child => {
+      if (child === session.placeholder) ids.push(session.tile.dataset.appId);
+      else if (child.classList.contains('app-tile') && child.dataset.appId) {
+        ids.push(child.dataset.appId);
+      }
+    });
+    if (session.tile.dataset.appId && ids.indexOf(session.tile.dataset.appId) < 0) {
+      ids.push(session.tile.dataset.appId);
+    }
+    return ids;
+  }
+
+  async function dropTile() {
+    const session = dragSession;
+    if (!session) return;
+    clearHoldTimer();
+    const { tile, app, lifted, moved, placeholder } = session;
+    const ids = lifted ? idsFromSession(session) : [];
+    tile.classList.remove('long-pressing');
+    document.body.classList.remove('reordering');
+    if (appArea) appArea.classList.remove('no-scroll');
+    dragSession = null;
+    if (!lifted) return;
+    if (placeholder && placeholder.parentNode) {
+      placeholder.parentNode.insertBefore(tile, placeholder);
+      placeholder.remove();
+    } else if (tile.parentNode !== grid) {
+      grid.appendChild(tile);
+    }
+    tile.classList.remove('dragging');
+    tile.style.left = '';
+    tile.style.top = '';
+    tile.style.width = '';
+    tile.style.height = '';
+    if (!moved) {
+      openActions(app);
+      return;
+    }
+    const unchanged = ids.length === listedApps.length
+      && ids.every((id, index) => listedApps[index] && listedApps[index].id === id);
+    if (unchanged) {
+      scheduleMarquees();
+      return;
+    }
+    try {
+      await persistOrder(ids);
+    } catch (error) {
+      render(listedApps);
+      showToast(error.message || String(error), true);
+    }
+  }
+
+  function onDragMove(event) {
+    if (!dragSession) return;
+    if (USE_TOUCH && event.type.startsWith('pointer')) return;
+    if (!USE_TOUCH && event.type.startsWith('touch')) return;
+    const point = eventPoint(event);
+    const distance = Math.hypot(point.x - dragSession.startX, point.y - dragSession.startY);
+    if (!dragSession.lifted) {
+      if (distance > HOLD_SLOP) abortHold();
+      return;
+    }
+    if (event.cancelable) event.preventDefault();
+    if (distance > 6) dragSession.moved = true;
+    placeFloating(point.x, point.y);
+    relocatePlaceholder(point.x, point.y);
+  }
+
+  function onDragEnd(event) {
+    if (!dragSession) return;
+    if (USE_TOUCH && event.type.startsWith('pointer')) return;
+    if (!USE_TOUCH && event.type.startsWith('touch')) return;
+    if (event && event.cancelable && dragSession.lifted) event.preventDefault();
+    dropTile();
+  }
+
+  function onDragCancel(event) {
+    if (USE_TOUCH && event && event.type.startsWith('pointer')) return;
+    if (!dragSession) return;
+    if (!dragSession.lifted) {
+      abortHold();
+      return;
+    }
+    const tile = dragSession.tile;
+    const placeholder = dragSession.placeholder;
+    document.body.classList.remove('reordering');
+    if (appArea) appArea.classList.remove('no-scroll');
+    if (placeholder && placeholder.parentNode) {
+      placeholder.parentNode.insertBefore(tile, placeholder);
+      placeholder.remove();
+    }
+    tile.classList.remove('dragging', 'long-pressing');
+    tile.style.left = '';
+    tile.style.top = '';
+    tile.style.width = '';
+    tile.style.height = '';
+    dragSession = null;
+    render(listedApps);
+  }
+
+  function startHold(tile, app, event) {
+    if (dragSession) return;
+    if (event.button != null && event.button !== 0) return;
+    const point = eventPoint(event);
+    dragSession = {
+      tile,
+      app,
+      startX: point.x,
+      startY: point.y,
+      grabX: 0,
+      grabY: 0,
+      lifted: false,
+      moved: false,
+      placeholder: null
+    };
+    suppressClick = false;
+    tile.classList.add('long-pressing');
+    holdTimer = setTimeout(liftTile, HOLD_MS);
+  }
+
+  document.addEventListener('touchmove', onDragMove, { passive: false });
+  document.addEventListener('touchend', onDragEnd);
+  document.addEventListener('touchcancel', onDragCancel);
+  document.addEventListener('pointermove', onDragMove);
+  document.addEventListener('pointerup', onDragEnd);
+  document.addEventListener('pointercancel', onDragCancel);
+
   function attachTileGestures(tile, app) {
-    let timer = 0;
-    let armed = false;
-    let dragging = false;
-    let suppressClick = false;
-    let startX = 0;
-    let startY = 0;
-
-    const clearTimer = () => {
-      clearTimeout(timer);
-      timer = 0;
-      tile.classList.remove('long-pressing');
-    };
-
-    const finishLift = () => {
-      tile.classList.remove('lifting');
-      tile.style.touchAction = '';
-      tile.style.pointerEvents = '';
-      armed = false;
-      dragging = false;
-    };
-
-    tile.addEventListener('pointerdown', event => {
-      if (event.button != null && event.button !== 0) return;
-      armed = false;
-      dragging = false;
-      suppressClick = false;
-      startX = event.clientX;
-      startY = event.clientY;
-      tile.classList.add('long-pressing');
-      try { tile.setPointerCapture(event.pointerId); } catch (error) {}
-      timer = setTimeout(() => {
-        timer = 0;
-        armed = true;
-        suppressClick = true;
-        tile.classList.remove('long-pressing');
-        tile.classList.add('lifting');
-        tile.style.touchAction = 'none';
-        if (navigator.vibrate) navigator.vibrate(24);
-      }, 600);
-    });
-
-    tile.addEventListener('pointermove', event => {
-      const distance = Math.hypot(event.clientX - startX, event.clientY - startY);
-      if (!armed) {
-        if (distance > 10) clearTimer();
-        return;
-      }
-      if (distance <= 10) return;
-      dragging = true;
-      tile.style.pointerEvents = 'none';
-      const over = document.elementFromPoint(event.clientX, event.clientY);
-      tile.style.pointerEvents = '';
-      const target = over && over.closest && over.closest('#app-grid > .app-tile');
-      if (!target || target === tile) return;
-      const tiles = Array.from(grid.querySelectorAll('.app-tile'));
-      const from = tiles.indexOf(tile);
-      const to = tiles.indexOf(target);
-      if (from < 0 || to < 0 || from === to) return;
-      if (from < to) grid.insertBefore(tile, target.nextSibling);
-      else grid.insertBefore(tile, target);
-    });
-
-    const endGesture = async event => {
-      clearTimer();
-      const wasDragging = dragging;
-      const wasArmed = armed;
-      finishLift();
-      try { tile.releasePointerCapture(event.pointerId); } catch (error) {}
-      if (wasDragging) {
-        suppressClick = true;
-        const ids = currentGridIds();
-        const unchanged = ids.length === listedApps.length
-          && ids.every((id, index) => listedApps[index] && listedApps[index].id === id);
-        if (unchanged) return;
-        try {
-          await persistOrder(ids);
-        } catch (error) {
-          render(listedApps);
-          showToast(error.message || String(error), true);
-        }
-        return;
-      }
-      if (wasArmed) openActions(app);
-    };
-
-    tile.addEventListener('pointerup', endGesture);
-    tile.addEventListener('pointercancel', event => {
-      clearTimer();
-      const wasDragging = dragging;
-      finishLift();
-      try { tile.releasePointerCapture(event.pointerId); } catch (error) {}
-      if (wasDragging) render(listedApps);
-    });
+    if (USE_TOUCH) {
+      tile.addEventListener('touchstart', event => startHold(tile, app, event), { passive: true });
+    } else {
+      tile.addEventListener('pointerdown', event => startHold(tile, app, event));
+    }
     tile.addEventListener('contextmenu', event => {
       event.preventDefault();
-      clearTimer();
-      finishLift();
+      if (dragSession && dragSession.tile === tile && !dragSession.lifted) abortHold();
       suppressClick = true;
       openActions(app);
     });
@@ -265,6 +376,15 @@
         suppressClick = false;
         return;
       }
+      try {
+        window.apps.open(app.id);
+      } catch (error) {
+        showMessage(error.message || String(error), true);
+      }
+    });
+    tile.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
       try {
         window.apps.open(app.id);
       } catch (error) {
@@ -288,7 +408,7 @@
       tile.dataset.appId = app.id;
       nameEl.dataset.name = name;
       setupMarquee(nameEl, name);
-      tile.setAttribute('aria-label', `打开 ${name}；长按拖动排序或打开菜单`);
+      tile.setAttribute('aria-label', `打开 ${name}；长按拖动可调整位置`);
       fallback.textContent = Array.from(name)[0] || 'A';
       if (typeof app.icon === 'string' && app.icon.startsWith('data:')) {
         image.src = app.icon;
@@ -307,8 +427,7 @@
     if (currentActionApp) {
       const still = listedApps.find(app => app.id === currentActionApp.id);
       currentActionApp = still || null;
-      if (currentActionApp) refreshMoveButtons(currentActionApp);
-      else closeActions();
+      if (!currentActionApp) closeActions();
     }
     scheduleMarquees();
   }
@@ -329,25 +448,6 @@
       }
     })();
     return loadInFlight;
-  }
-
-  async function moveCurrent(delta) {
-    if (!currentActionApp) return;
-    const ids = listedApps.map(app => app.id);
-    const index = ids.indexOf(currentActionApp.id);
-    const next = index + delta;
-    if (index < 0 || next < 0 || next >= ids.length) return;
-    const swapped = ids[index];
-    ids[index] = ids[next];
-    ids[next] = swapped;
-    const appId = currentActionApp.id;
-    try {
-      const apps = await persistOrder(ids);
-      const updated = apps.find(app => app.id === appId);
-      if (updated) openActions(updated);
-    } catch (error) {
-      showToast(error.message || String(error), true);
-    }
   }
 
   installButton.addEventListener('click', () => {
@@ -390,8 +490,6 @@
     }
   });
 
-  moveUpButton.addEventListener('click', () => moveCurrent(-1));
-  moveDownButton.addEventListener('click', () => moveCurrent(1));
   cancelButton.addEventListener('click', closeActions);
   backdrop.addEventListener('click', event => {
     if (event.target === backdrop) closeActions();
