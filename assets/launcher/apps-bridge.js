@@ -28,6 +28,7 @@
         else if (method === 'install') native.install(id, String(value || ''));
         else if (method === 'uninstall') native.uninstall(id, String(value || ''));
         else if (method === 'stop') native.stop(id, String(value || ''));
+        else if (method === 'reorder') native.reorder(id, String(value || '[]'));
         else throw new Error('未知操作: ' + method);
       } catch (error) {
         pending.delete(id);
@@ -49,6 +50,7 @@
     install: path => request('install', path),
     uninstall: id => request('uninstall', id),
     stop: id => request('stop', id),
+    reorder: ids => request('reorder', JSON.stringify(Array.isArray(ids) ? ids : [])),
     toast: message => nativeBridge().toast(String(message || '')),
     chooseInstall: () => nativeBridge().chooseInstall(),
     open: id => nativeBridge().open(String(id || ''))

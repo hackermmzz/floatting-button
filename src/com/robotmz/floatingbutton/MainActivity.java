@@ -28,7 +28,6 @@ import android.widget.Toast;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -58,7 +57,6 @@ public class MainActivity extends Activity {
     private TextView appWidthValue;
     private TextView appHeightValue;
     private TextView iconSizeValue;
-    private LinearLayout appOrderList;
     private TextView overlayStatus;
     private TextView notificationStatus;
     private TextView devicePermissionStatus;
@@ -78,7 +76,6 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         refreshPermissionState();
-        refreshAppOrderList();
         if (Settings.canDrawOverlays(this)) startBall(null);
     }
 
@@ -218,7 +215,6 @@ public class MainActivity extends Activity {
         root.addView(apply, applyParams);
         apply.setOnClickListener(view -> applyDimensions());
 
-        addAppOrderSection(root);
         addBackupSection(root);
 
         TextView permissionsTitle = sectionTitle("权限");
@@ -405,83 +401,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void addAppOrderSection(LinearLayout root) {
-        TextView title = sectionTitle("应用顺序");
-        title.setPadding(0, dp(32), 0, dp(8));
-        root.addView(title);
-        TextView hint = text("上下移动可调整悬浮球应用列表中的排列顺序。", 13, Color.rgb(91, 96, 112));
-        hint.setPadding(0, 0, 0, dp(8));
-        root.addView(hint);
-        appOrderList = new LinearLayout(this);
-        appOrderList.setOrientation(LinearLayout.VERTICAL);
-        root.addView(appOrderList);
-        refreshAppOrderList();
-    }
-
-    private void refreshAppOrderList() {
-        if (appOrderList == null) return;
-        appOrderList.removeAllViews();
-        List<AppRepository.WebApp> apps;
-        try {
-            apps = new AppRepository(this).list();
-        } catch (RuntimeException error) {
-            apps = Collections.emptyList();
-        }
-        if (apps.isEmpty()) {
-            appOrderList.addView(text("还没有安装应用。", 15, Color.rgb(91, 96, 112)));
-            return;
-        }
-        for (int i = 0; i < apps.size(); i++) {
-            appOrderList.addView(orderRow(apps.get(i), i == 0, i == apps.size() - 1));
-        }
-    }
-
-    private LinearLayout orderRow(AppRepository.WebApp app, boolean first, boolean last) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(4), 0, dp(4));
-
-        TextView name = text(app.name, 16, Color.rgb(46, 50, 62));
-        name.setMaxLines(1);
-        row.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        Button up = compactButton("上移");
-        up.setEnabled(!first);
-        up.setOnClickListener(view -> moveInstalledApp(app.id, -1));
-        LinearLayout.LayoutParams upParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, dp(40));
-        upParams.setMarginStart(dp(6));
-        row.addView(up, upParams);
-
-        Button down = compactButton("下移");
-        down.setEnabled(!last);
-        down.setOnClickListener(view -> moveInstalledApp(app.id, 1));
-        LinearLayout.LayoutParams downParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, dp(40));
-        downParams.setMarginStart(dp(4));
-        row.addView(down, downParams);
-        return row;
-    }
-
-    private void moveInstalledApp(String id, int delta) {
-        List<AppRepository.WebApp> apps;
-        try {
-            apps = new AppRepository(this).list();
-        } catch (RuntimeException error) {
-            return;
-        }
-        List<String> ids = new ArrayList<>(apps.size());
-        for (AppRepository.WebApp app : apps) ids.add(app.id);
-        int index = ids.indexOf(id);
-        int next = index + delta;
-        if (index < 0 || next < 0 || next >= ids.size()) return;
-        Collections.swap(ids, index, next);
-        PanelPreferences.saveAppOrder(this, ids);
-        refreshAppOrderList();
-        if (Settings.canDrawOverlays(this)) startBall(FloatingService.ACTION_APPLY_SETTINGS);
-    }
-
     private void addBackupSection(LinearLayout root) {
         TextView title = sectionTitle("备份与恢复");
         title.setPadding(0, dp(32), 0, dp(8));
@@ -549,15 +468,6 @@ public class MainActivity extends Activity {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
                         | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         startForegroundService(intent);
-    }
-
-    private Button compactButton(String label) {
-        Button button = button(label);
-        button.setMinWidth(dp(56));
-        button.setMinHeight(dp(40));
-        button.setPadding(dp(10), 0, dp(10), 0);
-        button.setTextSize(13);
-        return button;
     }
 
     private void requestOrOpenNotificationSettings() {

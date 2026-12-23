@@ -80,9 +80,16 @@ h1 { margin: 0; font-size: 30px; line-height: 1; letter-spacing: -.04em; }
   border-radius: 16px; color: inherit;
   background: rgba(255,255,255,.025);
   touch-action: manipulation;
+  position: relative;
 }
 .app-tile:active { transform: scale(.95); background: rgba(255,255,255,.035); }
 .app-tile.long-pressing .app-icon-wrap { transform: scale(.92); filter: brightness(.82); }
+.app-tile.lifting {
+  z-index: 3; transform: scale(1.06);
+  background: rgba(255,255,255,.08);
+  box-shadow: 0 12px 28px rgba(0,0,0,.45);
+}
+.app-tile.lifting:active { transform: scale(1.06); }
 .app-icon-wrap {
   position: relative; width: var(--icon-size); height: var(--icon-size); overflow: visible;
   border-radius: var(--icon-radius);
@@ -103,9 +110,18 @@ h1 { margin: 0; font-size: 30px; line-height: 1; letter-spacing: -.04em; }
   box-shadow: 0 0 8px rgba(75,221,155,.6);
 }
 .app-name {
-  display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  display: block; width: 100%; overflow: hidden; white-space: nowrap;
   text-align: center; font-size: 12px; line-height: 1.25; font-weight: 650;
 }
+.app-name-inner { display: inline-block; }
+.app-name.marquee {
+  mask-image: linear-gradient(90deg, transparent, #000 10px, #000 calc(100% - 10px), transparent);
+}
+.app-name-track {
+  display: inline-flex; gap: 24px; will-change: transform;
+  animation: app-marquee var(--marquee-duration, 6s) linear infinite;
+}
+.app-tile.lifting .app-name-track { animation-play-state: paused; }
 .app-state { min-height: 12px; color: #5f6777; font-size: 9px; line-height: 1; }
 .app-state.running { color: #68d7ad; }
 
@@ -187,6 +203,10 @@ h1 { margin: 0; font-size: 30px; line-height: 1; letter-spacing: -.04em; }
 [hidden] { display: none !important; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pulse { 0%,100% { opacity: .3; transform: scale(.7); } 50% { opacity: 1; transform: scale(1); } }
+@keyframes app-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(-1 * var(--marquee-distance))); }
+}
 @media (max-width: 220px) {
   .shell { padding-left: 12px; padding-right: 12px; }
   .topbar { margin-bottom: 8px; }

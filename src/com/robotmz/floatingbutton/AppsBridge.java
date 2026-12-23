@@ -8,6 +8,8 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -94,6 +96,40 @@ final class AppsBridge {
                 result = ok();
                 result.put("stopped", panel.stopApp(appId));
                 NotificationBridge.cancelForApp(webView.getContext(), appId);
+            } catch (Throwable error) {
+                result = error(error);
+            }
+            deliver(requestId, result);
+        });
+    }
+
+    @JavascriptInterface public void reorder(String requestId, String idsJson) {
+        if (!valid(requestId)) return;
+        executor.execute(() -> {
+            JSONObject result;
+            try {
+                JSONArray requested = new JSONArray(idsJson == null ? "[]" : idsJson);
+                List<String> installed = new ArrayList<>();
+                for (AppRepository.WebApp app : repository.list()) installed.add(app.id);
+                List<String> order = new ArrayList<>();
+                for (int i = 0; i < requested.length(); i++) {
+                    String id = requested.optString(i, "").trim();
+                    if (id.isEmpty() || order.contains(id) || !installed.contains(id)) continue;
+                    order.add(id);
+                }
+                for (String id : installed) {
+                    if (!order.contains(id)) order.add(id);
+                }
+                PanelPreferences.saveAppOrder(webView.getContext(), order);
+                result = ok();
+                JSONArray apps = repository.listJson();
+                for (int i = 0; i < apps.length(); i++) {
+                    JSONObject app = apps.optJSONObject(i);
+                    if (app != null) {
+                        app.put("running", panel.isAppRunning(app.optString("id")));
+                    }
+                }
+                result.put("apps", apps);
             } catch (Throwable error) {
                 result = error(error);
             }
