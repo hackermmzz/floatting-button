@@ -171,8 +171,13 @@ final class AppRepository {
     }
 
     private WebApp commitStage(File stage, String source) throws Exception {
-        WebApp app = readApp(stage, source);
-        File target = checkedChild(app.id);
+        PwaManifest manifest = manifestOf(stage);
+        File existingDir = findExistingDirectory(manifest);
+        String id = existingDir != null
+                ? existingDir.getName()
+                : pwaId(manifest.stableKey());
+        validateId(id);
+        File target = checkedChild(id);
         boolean upgraded = target.exists();
         if (!upgraded) {
             moveStage(stage, target);
@@ -180,10 +185,10 @@ final class AppRepository {
             PanelPreferences.appendAppId(context, installed.id);
             return installed;
         }
-        if (!target.isDirectory()) throw new IOException("无法更新应用: " + app.name);
+        if (!target.isDirectory()) throw new IOException("无法更新应用: " + manifest.name);
         File backup = checkedChild(".upgrade-" + UUID.randomUUID());
         if (!target.renameTo(backup)) {
-            throw new IOException("无法替换已安装的应用: " + app.name);
+            throw new IOException("无法替换已安装的应用: " + manifest.name);
         }
         try {
             moveStage(stage, target);
@@ -204,10 +209,10 @@ final class AppRepository {
                 }
             }
             if (!backup.renameTo(target)) {
-                throw new IOException("升级失败，且旧版本未能恢复: " + app.name, error);
+                throw new IOException("升级失败，且旧版本未能恢复: " + manifest.name, error);
             }
             if (error instanceof IOException) throw (IOException) error;
-            throw new IOException("升级失败: " + app.name, error);
+            throw new IOException("升级失败: " + manifest.name, error);
         }
     }
 
@@ -307,15 +312,8 @@ final class AppRepository {
     }
 
     private WebApp readApp(File directory) throws Exception {
-        return readApp(directory, null);
-    }
-
-    private WebApp readApp(File directory, String source) throws Exception {
-        File manifestFile = PwaManifest.find(directory);
-        JSONObject manifest = manifestFile == null ? new JSONObject()
-                : new JSONObject(readText(manifestFile));
-        PwaManifest app = PwaManifest.read(directory, manifestFile, manifest);
-        String id = source == null ? directory.getName() : pwaId(source, app.identity);
+        PwaManifest app = manifestOf(directory);
+        String id = directory.getName();
         validateId(id);
         String icon = app.icon == null ? "" : app.icon.getName();
         String iconData = app.icon == null ? "" : dataUri(app.icon);
@@ -323,12 +321,30 @@ final class AppRepository {
                 app.cleartextWebSocket);
     }
 
-    private static String pwaId(String source, String identity) throws Exception {
-        // An imported folder provides the namespace that the website origin provides in a browser.
+    private PwaManifest manifestOf(File directory) throws Exception {
+        File manifestFile = PwaManifest.find(directory);
+        JSONObject manifest = manifestFile == null ? new JSONObject()
+                : new JSONObject(readText(manifestFile));
+        return PwaManifest.read(directory, manifestFile, manifest);
+    }
+
+    private File findExistingDirectory(PwaManifest incoming) throws Exception {
+        String key = incoming.stableKey();
+        File[] children = root.listFiles(File::isDirectory);
+        if (children == null) return null;
+        for (File child : children) {
+            if (child.getName().startsWith(".")) continue;
+            try {
+                if (key.equals(manifestOf(child).stableKey())) return child;
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static String pwaId(String key) throws Exception {
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        digest.update(source.getBytes(StandardCharsets.UTF_8));
-        digest.update((byte) 0);
-        byte[] hash = digest.digest(identity.getBytes(StandardCharsets.UTF_8));
+        byte[] hash = digest.digest(key.getBytes(StandardCharsets.UTF_8));
         StringBuilder id = new StringBuilder("pwa~");
         String hex = "0123456789abcdef";
         for (int i = 0; i < 30; i++) {

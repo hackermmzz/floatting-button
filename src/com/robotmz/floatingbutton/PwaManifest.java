@@ -46,6 +46,17 @@ final class PwaManifest {
         this.cleartextWebSocket = cleartextWebSocket;
     }
 
+    String stableKey() {
+        String id = identity == null ? "" : identity.trim();
+        boolean generic = id.isEmpty()
+                || "/".equals(id)
+                || "/index.html".equals(id)
+                || "/index.htm".equals(id);
+        if (!generic) return "id:" + id;
+        String label = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
+        return "name:" + label + "\nstart:" + id;
+    }
+
     static File find(File directory) throws IOException {
         IndexPage page = readIndex(directory);
         URI base = page.base.isEmpty() ? DOCUMENT_URL : resolve(DOCUMENT_URL, page.base);
