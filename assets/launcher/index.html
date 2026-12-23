@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data:; img-src 'self' data:; script-src 'self'; style-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>应用</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="shell">
+    <section class="app-area" aria-label="已安装应用">
+      <div id="loading" class="loading" role="status">
+        <span></span><span></span><span></span>
+      </div>
+      <div id="app-grid" class="app-grid" aria-live="polite"></div>
+    </section>
+
+    <footer class="installer">
+      <button id="install" class="primary" type="button">安装</button>
+    </footer>
+
+    <p id="message" class="message" role="status" aria-live="polite" hidden></p>
+  </main>
+
+  <template id="app-card-template">
+    <button class="app-tile" type="button" aria-haspopup="dialog">
+      <span class="app-icon-wrap">
+        <img class="app-icon" alt="" hidden>
+        <span class="icon-fallback" aria-hidden="true"></span>
+        <i class="running-dot" title="运行中" hidden></i>
+      </span>
+      <strong class="app-name"></strong>
+    </button>
+  </template>
+
+  <div id="action-backdrop" class="action-backdrop" hidden>
+    <section class="action-sheet" role="dialog" aria-modal="true" aria-labelledby="action-name">
+      <div class="action-app">
+        <span id="action-icon" class="action-icon"></span>
+        <div>
+          <strong id="action-name"></strong>
+          <span id="action-state"></span>
+        </div>
+      </div>
+      <button id="action-stop" class="sheet-button" type="button" data-short-label="停止">强制停止运行</button>
+      <button id="action-uninstall" class="sheet-button danger" type="button" data-short-label="卸载">卸载应用</button>
+      <button id="action-cancel" class="sheet-button cancel" type="button" data-short-label="取消">取消</button>
+    </section>
+  </div>
+
+  <script src="apps-bridge.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

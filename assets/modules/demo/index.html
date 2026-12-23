@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'">
+  <title>HTML 模块</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="module-card">
+    <div class="eyebrow"><span class="status-dot"></span> DEMO MODULE</div>
+    <h1>HTML 模块正常渲染</h1>
+    <p class="intro">这个面板由独立的 HTML、CSS 和 JavaScript 构成。</p>
+
+    <section class="clock-card">
+      <span class="label">当前时间</span>
+      <strong id="clock">--:--:--</strong>
+      <span id="date" class="date">----</span>
+    </section>
+
+    <section class="checks">
+      <div><span>HTML / CSS</span><b>已加载</b></div>
+      <div><span>JavaScript</span><b id="js-state">检测中</b></div>
+      <div><span>Root Bridge</span><b id="root-state" class="muted">检测中</b></div>
+    </section>
+
+    <button id="counter" type="button">JS 计数测试 · <span>0</span></button>
+    <button id="root-test" class="secondary" type="button">执行 Root · id</button>
+    <button id="bash-test" class="secondary" type="button">执行 Termux Bash</button>
+    <pre id="root-output">等待 Root Bridge…</pre>
+    <p class="hint">点击悬浮球可收起面板</p>
+  </main>
+  <script src="root-bridge.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

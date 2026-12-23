@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:baselineAligned="false"
+    android:gravity="center_vertical"
+    android:minHeight="44dp"
+    android:orientation="horizontal"
+    android:paddingTop="2dp"
+    android:paddingBottom="2dp">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            style="@style/NotificationHealthLabel"
+            android:text="心率" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="bottom"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/notification_health_bpm"
+                style="@style/NotificationHealthNumber"
+                android:textColor="@color/notification_health_heart" />
+
+            <TextView
+                style="@style/NotificationHealthLabel"
+                android:layout_marginStart="4dp"
+                android:layout_marginBottom="2dp"
+                android:text="次/分" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_weight="1"
+        android:gravity="end"
+        android:orientation="vertical">
+
+        <TextView
+            style="@style/NotificationHealthLabel"
+            android:text="睡眠起止" />
+
+        <TextView
+            android:id="@+id/notification_health_range"
+            style="@style/NotificationHealthValue"
+            android:layout_marginTop="3dp"
+            android:gravity="end"
+            android:textSize="16sp" />
+    </LinearLayout>
+</LinearLayout>

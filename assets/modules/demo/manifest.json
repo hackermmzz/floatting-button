@@ -1,0 +1,6 @@
+{
+  "id": "/demo",
+  "name": "HTML 渲染测试",
+  "start_url": "./index.html",
+  "display": "standalone"
+}

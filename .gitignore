@@ -1,0 +1,5 @@
+/build/
+/dist/
+/.card-verify/
+Thumbs.db
+.DS_Store
