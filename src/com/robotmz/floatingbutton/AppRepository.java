@@ -4,10 +4,11 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 import android.util.Base64;
-import android.webkit.MimeTypeMap;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -322,10 +323,72 @@ final class AppRepository {
         long length = file.length();
         if (length <= 0 || length > MAX_ICON_BYTES) return "";
         byte[] bytes = Files.readAllBytes(file.toPath());
-        String extension = MimeTypeMap.getFileExtensionFromUrl(file.getName());
-        String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension.toLowerCase());
-        if (mime == null) mime = "application/octet-stream";
-        return "data:" + mime + ";base64," + Base64.encodeToString(bytes, Base64.NO_WRAP);
+        String mime = sniffIconMime(file.getName(), bytes);
+        if (mime.startsWith("image/x-icon") || mime.equals("image/vnd.microsoft.icon")
+                || mime.equals("image/bmp")) {
+            byte[] png = rasterToPng(bytes);
+            if (png != null) {
+                bytes = png;
+                mime = "image/png";
+            }
+        }
+        if (!mime.startsWith("image/")) return "";
+        String charset = mime.equals("image/svg+xml") ? ";charset=utf-8" : "";
+        return "data:" + mime + charset + ";base64," + Base64.encodeToString(bytes, Base64.NO_WRAP);
+    }
+
+    private static String sniffIconMime(String name, byte[] bytes) {
+        if (bytes.length >= 8
+                && bytes[0] == (byte) 0x89 && bytes[1] == 0x50
+                && bytes[2] == 0x4E && bytes[3] == 0x47) {
+            return "image/png";
+        }
+        if (bytes.length >= 3
+                && (bytes[0] & 0xff) == 0xFF && (bytes[1] & 0xff) == 0xD8
+                && (bytes[2] & 0xff) == 0xFF) {
+            return "image/jpeg";
+        }
+        if (bytes.length >= 6
+                && bytes[0] == 'G' && bytes[1] == 'I' && bytes[2] == 'F') {
+            return "image/gif";
+        }
+        if (bytes.length >= 12
+                && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
+                && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P') {
+            return "image/webp";
+        }
+        if (bytes.length >= 4
+                && bytes[0] == 0 && bytes[1] == 0 && bytes[2] == 1 && bytes[3] == 0) {
+            return "image/x-icon";
+        }
+        if (bytes.length >= 2 && bytes[0] == 'B' && bytes[1] == 'M') {
+            return "image/bmp";
+        }
+        int probe = Math.min(bytes.length, 512);
+        String head = new String(bytes, 0, probe, StandardCharsets.UTF_8).trim();
+        if (head.startsWith("<svg") || head.startsWith("<?xml") && head.contains("<svg")) {
+            return "image/svg+xml";
+        }
+        String lower = name == null ? "" : name.toLowerCase();
+        int dot = lower.lastIndexOf('.');
+        String ext = dot >= 0 ? lower.substring(dot + 1) : "";
+        if ("png".equals(ext)) return "image/png";
+        if ("jpg".equals(ext) || "jpeg".equals(ext)) return "image/jpeg";
+        if ("gif".equals(ext)) return "image/gif";
+        if ("webp".equals(ext)) return "image/webp";
+        if ("svg".equals(ext)) return "image/svg+xml";
+        if ("ico".equals(ext)) return "image/x-icon";
+        if ("bmp".equals(ext)) return "image/bmp";
+        return "application/octet-stream";
+    }
+
+    private static byte[] rasterToPng(byte[] bytes) {
+        Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+        if (bitmap == null) return null;
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        boolean ok = bitmap.compress(Bitmap.CompressFormat.PNG, 100, png);
+        bitmap.recycle();
+        return ok ? png.toByteArray() : null;
     }
 
     private static String readText(File file) throws Exception {

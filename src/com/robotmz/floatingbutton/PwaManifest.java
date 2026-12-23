@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -93,12 +94,13 @@ final class PwaManifest {
 
         URI id = resolve(ORIGIN_URL, string(manifest, "id"));
         if (id == null) id = start;
+        IndexPage page = readIndex(root);
         String name = string(manifest, "name");
         if (name.isEmpty()) name = string(manifest, "short_name");
-        if (name.isEmpty()) name = readIndex(root).title;
+        if (name.isEmpty()) name = page.title;
         if (name.isEmpty()) name = "Web 应用";
         return new PwaManifest(name, pathAndQuery(start) + fragment(start), pathAndQuery(id),
-                findIcon(root, manifestUrl, manifest.optJSONArray("icons")),
+                findIcon(root, manifestUrl, manifest, page),
                 Boolean.TRUE.equals(manifest.opt("floating_button_cleartext_websocket")));
     }
 
@@ -138,22 +140,89 @@ final class PwaManifest {
                 && path.indexOf('\\') < 0 && path.indexOf('\0') < 0;
     }
 
-    private static File findIcon(File directory, URI manifestUrl, JSONArray icons) throws IOException {
-        if (icons == null) return null;
-        File alternative = null;
-        for (int i = 0; i < icons.length(); i++) {
-            JSONObject icon = icons.optJSONObject(i);
-            if (icon == null) continue;
-            URI src = resolve(manifestUrl, string(icon, "src"));
-            File file = src == null ? null : localFile(directory, src.getPath());
-            if (file == null || !file.isFile() || file.length() == 0) continue;
-            String purpose = string(icon, "purpose");
-            if (purpose.isEmpty() || word(purpose, "any")) return file;
-            if (alternative == null && (word(purpose, "maskable") || word(purpose, "monochrome"))) {
-                alternative = file;
+    private static File findIcon(
+            File directory, URI manifestUrl, JSONObject manifest, IndexPage page) throws IOException {
+        List<File> candidates = new ArrayList<>();
+        addIcon(candidates, resolveIconSrc(directory, manifestUrl, string(manifest, "icon")));
+        JSONArray icons = manifest.optJSONArray("icons");
+        if (icons != null) {
+            for (int i = 0; i < icons.length(); i++) {
+                JSONObject icon = icons.optJSONObject(i);
+                if (icon != null) {
+                    addIcon(candidates, resolveIconSrc(directory, manifestUrl, string(icon, "src")));
+                    continue;
+                }
+                Object raw = icons.opt(i);
+                if (raw instanceof String) {
+                    addIcon(candidates, resolveIconSrc(directory, manifestUrl, ((String) raw).trim()));
+                }
             }
         }
-        return alternative;
+        for (String href : page.icons) {
+            addIcon(candidates, resolveIconSrc(directory, DOCUMENT_URL, href));
+        }
+        if (candidates.isEmpty()) {
+            String[] common = {
+                    "icon.png", "icon.svg", "icon.webp", "icon.jpg", "icon.jpeg",
+                    "favicon.png", "favicon.svg", "favicon.ico",
+                    "apple-touch-icon.png", "logo.png", "logo.svg"
+            };
+            for (String name : common) {
+                addIcon(candidates, localFile(directory, "/" + name));
+            }
+        }
+        return pickBestIcon(candidates);
+    }
+
+    private static void addIcon(List<File> candidates, File file) throws IOException {
+        if (file == null || !file.isFile() || file.length() == 0) return;
+        File canonical = file.getCanonicalFile();
+        for (File existing : candidates) {
+            if (existing.equals(canonical)) return;
+        }
+        candidates.add(canonical);
+    }
+
+    private static File resolveIconSrc(File directory, URI manifestUrl, String src) throws IOException {
+        if (src.isEmpty()) return null;
+        URI uri = resolve(manifestUrl, src);
+        File file = uri == null ? null : localFile(directory, uri.getPath());
+        if (file != null && file.isFile() && file.length() > 0) return file;
+        String name = src.replace('\\', '/');
+        int query = name.indexOf('?');
+        if (query >= 0) name = name.substring(0, query);
+        int slash = name.lastIndexOf('/');
+        if (slash >= 0) name = name.substring(slash + 1);
+        if (name.isEmpty() || name.contains("..") || name.indexOf('\0') >= 0) return null;
+        return localFile(directory, "/" + name);
+    }
+
+    private static File pickBestIcon(List<File> files) {
+        File best = null;
+        int bestScore = -1;
+        for (File file : files) {
+            int score = iconScore(file);
+            if (score > bestScore) {
+                best = file;
+                bestScore = score;
+            }
+        }
+        return best;
+    }
+
+    private static int iconScore(File file) {
+        String name = file.getName().toLowerCase(Locale.US);
+        int score = 10;
+        if (name.endsWith(".png")) score = 100;
+        else if (name.endsWith(".webp")) score = 90;
+        else if (name.endsWith(".jpg") || name.endsWith(".jpeg")) score = 80;
+        else if (name.endsWith(".gif")) score = 70;
+        else if (name.endsWith(".svg")) score = 55;
+        else if (name.endsWith(".bmp")) score = 35;
+        else if (name.endsWith(".ico")) score = 25;
+        long size = file.length();
+        if (size >= 256 && size <= 512 * 1024) score += 8;
+        return score;
     }
 
     private static String string(JSONObject object, String key) {
@@ -229,10 +298,16 @@ final class PwaManifest {
             if ("base".equalsIgnoreCase(tokens.group(4)) && page.base.isEmpty()) {
                 page.base = attribute(tokens.group(5), "href");
             }
-            if ("link".equalsIgnoreCase(tokens.group(4))
-                    && word(attribute(tokens.group(5), "rel"), "manifest")) {
+            if ("link".equalsIgnoreCase(tokens.group(4))) {
+                String rel = attribute(tokens.group(5), "rel");
                 String href = attribute(tokens.group(5), "href");
-                if (!href.isEmpty()) page.manifests.add(href);
+                if (href.isEmpty()) continue;
+                if (word(rel, "manifest")) page.manifests.add(href);
+                if (word(rel, "icon")
+                        || word(rel, "apple-touch-icon")
+                        || word(rel, "apple-touch-icon-precomposed")) {
+                    page.icons.add(href);
+                }
             }
         }
         return page;
@@ -264,6 +339,7 @@ final class PwaManifest {
 
     private static final class IndexPage {
         final List<String> manifests = new ArrayList<>();
+        final List<String> icons = new ArrayList<>();
         String base = "";
         String title = "";
     }
