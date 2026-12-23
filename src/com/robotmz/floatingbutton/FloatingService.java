@@ -52,6 +52,8 @@ public class FloatingService extends Service {
             "com.robotmz.floatingbutton.action.OPEN_WEBAPP";
     public static final String ACTION_INSTALL_WEBAPP_TREE =
             "com.robotmz.floatingbutton.action.INSTALL_WEBAPP_TREE";
+    public static final String ACTION_INSTALL_WEBAPP_ARCHIVE =
+            "com.robotmz.floatingbutton.action.INSTALL_WEBAPP_ARCHIVE";
     public static final String ACTION_APPLY_SETTINGS =
             "com.robotmz.floatingbutton.action.APPLY_SETTINGS";
     public static final String ACTION_APPLY_BALL_IMAGE =
@@ -143,6 +145,8 @@ public class FloatingService extends Service {
             openWebApp(intent.getStringExtra(EXTRA_WEBAPP_ID));
         } else if (intent != null && ACTION_INSTALL_WEBAPP_TREE.equals(intent.getAction())) {
             installWebAppTree(intent.getData());
+        } else if (intent != null && ACTION_INSTALL_WEBAPP_ARCHIVE.equals(intent.getAction())) {
+            installWebAppArchive(intent.getData());
         } else if (intent != null && ACTION_INSTALL_WEBAPP.equals(intent.getAction())) {
             installWebApp(intent.getStringExtra(EXTRA_WEBAPP_PATH));
         } else if (intent != null && ACTION_APPLY_SETTINGS.equals(intent.getAction())) {
@@ -659,6 +663,19 @@ public class FloatingService extends Service {
                 reportInstall(installed, null);
             } catch (Throwable error) {
                 android.util.Log.e("FloatingService", "Web app folder install failed", error);
+                reportInstall(null, error);
+            }
+        });
+    }
+
+    private void installWebAppArchive(Uri archiveUri) {
+        installerExecutor.execute(() -> {
+            try {
+                AppRepository.WebApp installed = appRepository.installFromArchive(archiveUri);
+                android.util.Log.i("FloatingService", "installed Web app from archive " + installed.id);
+                reportInstall(installed, null);
+            } catch (Throwable error) {
+                android.util.Log.e("FloatingService", "Web app archive install failed", error);
                 reportInstall(null, error);
             }
         });

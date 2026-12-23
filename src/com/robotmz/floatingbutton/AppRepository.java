@@ -111,6 +111,51 @@ final class AppRepository {
         }
     }
 
+    synchronized WebApp installFromArchive(Uri archiveUri) throws Exception {
+        if (archiveUri == null) throw new IOException("请选择压缩包");
+        File extractDir = checkedChild(".extract-" + UUID.randomUUID());
+        File archiveCopy = File.createTempFile("webapp-", ".bin", context.getCacheDir());
+        try {
+            String displayName = archiveDisplayName(archiveUri);
+            try (InputStream input = context.getContentResolver().openInputStream(archiveUri);
+                 FileOutputStream output = new FileOutputStream(archiveCopy)) {
+                if (input == null) throw new IOException("无法读取压缩包");
+                byte[] buffer = new byte[16 * 1024];
+                long bytes = 0;
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    bytes += count;
+                    if (bytes > MAX_TREE_BYTES) throw new IOException("压缩包大于 100 MiB");
+                    output.write(buffer, 0, count);
+                }
+            }
+            AppArchive.extract(archiveCopy, displayName, extractDir);
+            File root = AppArchive.appRoot(extractDir);
+            return commitStage(root, archiveUri.toString());
+        } finally {
+            if (!archiveCopy.delete() && archiveCopy.exists()) archiveCopy.deleteOnExit();
+            if (extractDir.exists()) deleteTree(extractDir);
+        }
+    }
+
+    private String archiveDisplayName(Uri uri) {
+        String name = uri.getLastPathSegment();
+        Cursor cursor = null;
+        try {
+            cursor = context.getContentResolver().query(
+                    uri, new String[] { DocumentsContract.Document.COLUMN_DISPLAY_NAME },
+                    null, null, null);
+            if (cursor != null && cursor.moveToFirst()) {
+                String display = cursor.getString(0);
+                if (display != null && !display.isEmpty()) name = display;
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (cursor != null) cursor.close();
+        }
+        return name == null ? "archive" : name;
+    }
+
     synchronized void uninstall(String id) throws Exception {
         validateId(id);
         File target = checkedChild(id);
