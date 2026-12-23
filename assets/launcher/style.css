@@ -144,7 +144,7 @@ body.reordering .app-area,
   display: inline-flex; gap: 24px; will-change: transform;
   animation: app-marquee var(--marquee-duration, 6s) linear infinite;
 }
-.app-tile.lifting .app-name-track { animation-play-state: paused; }
+.app-tile.dragging .app-name-track { animation-play-state: paused; }
 .app-state { min-height: 12px; color: #5f6777; font-size: 9px; line-height: 1; }
 .app-state.running { color: #68d7ad; }
 
